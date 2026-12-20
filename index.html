@@ -353,4 +353,138 @@ function startGPS() {
     else meMarker.setLatLng([me.lat, me.lon]);
     if (Date.now() > freeUntil && $('#drive').classList.contains('active')) map.panTo([me.lat, me.lon]);
     onMove();
-  }, () => banner('GPS nije dostupan. Provjeri dozvolu za lokaciju.'), { enableHighAccuracy: true, maximumAge
+  }, () => banner('GPS nije dostupan. Provjeri dozvolu za lokaciju.'), { enableHighAccuracy: true, maximumAge: 2000 });
+}
+
+async function refreshDrive(fit) {
+  const depot = await getDepot();
+  const anyDone = S.stops.some(s => s.done);
+  const first = S.stops.find(s => s.lat != null);
+  const from = (!anyDone && depot) ? depot : (me || depot || first);
+  plan = buildPlan(from);
+  layer.clearLayers();
+  plan.forEach((s, i) => {
+    const sz = i === 0 ? 46 : 34;
+    const html = '<div style="background:' + COL[s.cat] + ';color:#000;font-weight:900;border-radius:50%;width:' + sz + 'px;height:' + sz + 'px;display:flex;align-items:center;justify-content:center;border:3px solid #fff">' + (i + 1) + '</div>';
+    L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html, iconSize: [sz, sz] }) })
+      .addTo(layer).on('click', () => openMenu(s)).on('contextmenu', () => openMenu(s));
+  });
+  if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+  if (altLine) { map.removeLayer(altLine); altLine = null; }
+  S.legs = null;
+  if (plan.length) {
+    const rs = await osrm([from].concat(plan).slice(0, 100), false);
+    if (rs) {
+      routeLine = L.geoJSON(rs[0].geometry, { style: { color: '#C6FF00', weight: 7, opacity: 0.9 } }).addTo(map);
+      S.legs = rs[0].legs.map(l => l.duration);
+      if (fit) map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+    } else banner('Ruta se ne može izračunati. Provjeri internet.');
+  }
+  updateStatus();
+}
+function fmt(d) { return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); }
+function updateStatus() {
+  if (!plan.length) { $('#status').textContent = 'Sve gotovo'; return; }
+  let txt = plan.length + ' ostalo';
+  if (S.legs) {
+    let t = 0; S.legs.forEach(l => { t += l + 180; });
+    txt += ' · gotovo oko ' + fmt(new Date(Date.now() + t * 1000));
+    let lastRed = -1; plan.forEach((s, i) => { if (s.cat === 'red') lastRed = i; });
+    if (lastRed >= 0) {
+      let tr = 0; for (let i = 0; i <= lastRed; i++) tr += (S.legs[i] || 0) + 180;
+      const dl = new Date(); dl.setHours(12, 0, 0, 0);
+      const eta = Date.now() + tr * 1000;
+      if (eta > dl.getTime() && Date.now() < dl.getTime() && !warned) {
+        warned = true;
+        const m = 'Pažnja, adrese do 12 sati se mogu završiti tek oko ' + fmt(new Date(eta)) + '.';
+        banner(m); speak(m);
+      }
+    }
+  }
+  $('#status').textContent = txt;
+}
+
+// ---------- dolazak, potvrda, zastoj ----------
+function showDone(on) { $('#done').style.display = on ? 'block' : 'none'; }
+function onMove() {
+  const nx = plan[0]; if (!nx || !me) return;
+  const d = hav(me, nx) * 1000;
+  if (d < 60 && me.speed < 2) {
+    if (!arrivedSince) arrivedSince = Date.now();
+    if (Date.now() - arrivedSince > 6000) {
+      showDone(true);
+      if (arrivedId !== nx.id) { arrivedId = nx.id; if (navigator.vibrate) navigator.vibrate(200); speak('Stigli smo. Potvrdi kad završiš.'); }
+    }
+  } else { arrivedSince = 0; if (d > 150) showDone(false); }
+  if (d > 300 && me.speed < 1.5) {
+    if (!slowSince) slowSince = Date.now();
+    if (Date.now() - slowSince > 90000 && !pendingAlt) { slowSince = Date.now(); suggestAlt('Stojimo već duže.'); }
+  } else slowSince = 0;
+}
+$('#done').onclick = async () => {
+  const s = plan[0]; if (!s) return;
+  s.done = true; save(); showDone(false); arrivedSince = 0; pendingAlt = null;
+  await refreshDrive(false);
+  if (plan[0]) speak('Sljedeća adresa: ' + plan[0].text); else speak('Sve adrese su gotove. Svaka čast!');
+};
+$('#status').onclick = () => { if (plan[0]) showDone(true); }; // ručna potvrda ako GPS ne prepozna dolazak
+
+async function suggestAlt(reason) {
+  if (!me || !plan[0]) { speak('Nemam GPS poziciju.'); return; }
+  const rs = await osrm([me, plan[0]], true);
+  if (!rs || rs.length < 2) { speak('Nemam bolju alternativu.'); return; }
+  pendingAlt = rs[1];
+  const a = Math.round(rs[0].duration / 60), b = Math.round(pendingAlt.duration / 60);
+  const msg = reason + ' Mogu ići drugim putem, oko ' + b + ' minuta, a trenutni put je oko ' + a + '. Da promijenim rutu?';
+  banner(msg, 20000);
+  speak(msg, () => listenOnce(ans => {
+    if (/^(da|može|moze|ok|yes|ja|evet|dobro)/i.test(ans.trim())) {
+      if (routeLine) map.removeLayer(routeLine);
+      altLine = L.geoJSON(pendingAlt.geometry, { style: { color: '#FF2DAA', weight: 7 } }).addTo(map);
+      speak('Dobro, idemo drugim putem.');
+    } else speak('U redu, ostajemo na istom putu.');
+    pendingAlt = null;
+  }));
+}
+
+// ---------- AI pomoćnik ----------
+const history = [];
+function addMsg(t, mine) {
+  const d = document.createElement('div');
+  d.className = 'msg' + (mine ? ' me' : ''); d.textContent = t;
+  $('#chat').appendChild(d); $('#chat').scrollTop = 1e9;
+}
+async function askAI(q) {
+  addMsg(q, true);
+  const driving = $('#drive').classList.contains('active');
+  if (/gužv|guzv|traffic|stau|trafic|trafik|kolona/i.test(q)) { if (driving) return suggestAlt('Javio si gužvu.'); }
+  if (!S.set.apiKey) { addMsg('Upiši Anthropic API ključ u postavkama.'); return; }
+  history.push({ role: 'user', content: q });
+  const sys = 'Ti si glasovni pomoćnik dostavljaču paketa. Odgovaraj vrlo kratko na jeziku s kodom ' + S.set.lang + '. ' +
+    'Kad dostavljač treba nešto reći strancu, napiši svoje objašnjenje, pa oznaku sa kodom jezika i samo tu rečenicu, npr. [[de]] In welchem Stock wohnen Sie? ' +
+    'Preostale adrese: ' + plan.slice(0, 10).map((s, i) => (i + 1) + ' ' + s.text + ' (' + s.cat + ')').join('; ');
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': S.set.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 400, system: sys, messages: history.slice(-12) })
+    });
+    const j = await r.json();
+    const a = j.content && j.content[0] ? j.content[0].text : 'Greška: ' + (j.error ? j.error.message : 'nepoznata');
+    history.push({ role: 'assistant', content: a });
+    addMsg(a);
+    const m = a.match(/\[\[(\w\w)\]\]\s*([\s\S]+)/);
+    if (driving) banner(a.replace(/\[\[\w\w\]\]/, ''), 15000);
+    if (m) { const own = a.split('[[')[0].trim(); const say = () => speak(m[2], null, m[1]); own ? speak(own, say) : say(); }
+    else speak(a);
+  } catch (e) { addMsg('Nema veze sa internetom.'); }
+}
+$('#chatSend').onclick = () => { const v = $('#chatIn').value.trim(); if (v) { $('#chatIn').value = ''; askAI(v); } };
+$('#chatIn').onkeydown = e => { if (e.key === 'Enter') $('#chatSend').click(); };
+$('#chatMic').onclick = () => listenOnce(askAI);
+$('#micBtn').onclick = () => listenOnce(askAI);
+
+renderList();
+</script>
+</body>
+</html>
