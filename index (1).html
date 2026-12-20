@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="bs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Paket Smajli</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%23000'/%3E%3Ccircle cx='256' cy='290' r='170' fill='%23C6FF00'/%3E%3Cpath d='M110 230Q256 60 402 230Z' fill='%23FF2DAA'/%3E%3Crect x='96' y='222' width='320' height='28' rx='14' fill='%23FF2DAA'/%3E%3Ccircle cx='200' cy='300' r='24' fill='%23000'/%3E%3Cpath d='M290 302Q326 276 362 302' stroke='%23000' stroke-width='16' fill='none' stroke-linecap='round'/%3E%3Cpath d='M180 378Q256 440 332 378' stroke='%23000' stroke-width='16' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--y:#C6FF00;--g:#00FF85;--p:#FF2DAA;--b:#00B7FF;--r:#FF3B30}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:system-ui,-apple-system,Roboto,sans-serif;font-size:20px;overscroll-behavior:none}
+.screen{display:none;position:fixed;inset:0;padding:16px;padding-top:calc(16px + env(safe-area-inset-top,0px));overflow:auto;flex-direction:column;gap:14px}
+.screen.active{display:flex}
+.logo{width:130px;height:130px;margin:10px auto}
+.big{min-height:72px;border:0;border-radius:20px;font-size:24px;font-weight:800;color:#000;padding:12px;text-align:center;display:flex;align-items:center;justify-content:center;font-family:inherit;width:100%}
+.pink{background:var(--p)}.green{background:var(--g)}.blue{background:var(--b)}.yellow{background:var(--y)}.red{background:var(--r);color:#fff}.gray{background:#333;color:#fff}
+.small,.back{min-height:56px;border:2px solid var(--y);background:none;color:var(--y);border-radius:16px;font-size:20px;font-family:inherit;width:100%}
+textarea,input,select{width:100%;min-height:56px;font-size:20px;font-family:inherit;background:#111;color:#fff;border:2px solid var(--b);border-radius:14px;padding:10px}
+textarea{min-height:110px}
+label{display:flex;flex-direction:column;gap:6px;color:var(--y)}
+ul{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+li{padding:14px;border-radius:14px;border-left:10px solid var(--b);background:#111;user-select:none;-webkit-user-select:none}
+li.red{border-color:var(--r)}li.blue{border-color:var(--b)}li.green{border-color:var(--g)}li.warn{outline:2px solid var(--y)}
+li.fin{opacity:.45;text-decoration:line-through}
+.hint{color:#aaa;font-size:16px}
+#ocrStatus{color:var(--g);min-height:1em}
+#drive{padding:0}
+#map{position:absolute;inset:0;background:#111}
+.done{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);right:8px;width:84px;height:84px;border-radius:50%;border:0;background:var(--y);font-size:36px;font-weight:900;z-index:1000;box-shadow:0 0 18px var(--y);display:none}
+.exit{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:8px;z-index:1000;min-width:88px;min-height:56px;border:0;border-radius:16px;background:#000c;color:var(--y);font-size:18px;font-weight:800}
+#status{position:absolute;left:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:1000;background:#000d;color:var(--y);padding:12px 14px;border-radius:14px;font-weight:800;max-width:calc(100% - 130px)}
+.mic{position:absolute;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:1000;min-width:104px;min-height:76px;border:0;border-radius:20px;background:var(--p);font-weight:800;font-size:20px;color:#000}
+#banner{position:absolute;left:8px;right:104px;top:calc(env(safe-area-inset-top,0px) + 72px);z-index:1000;background:#000e;border:2px solid var(--g);border-radius:14px;padding:10px;display:none;font-size:18px}
+#chat{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;min-height:120px}
+.msg{padding:12px;border-radius:14px;background:#111;max-width:92%;white-space:pre-wrap}
+.msg.me{align-self:flex-end;background:var(--b);color:#000}
+.row{display:flex;gap:8px}
+.row .big{width:auto;flex:0 0 130px}
+.menu{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:3000;display:flex;flex-direction:column;gap:10px;background:#000f;padding:12px;border-radius:20px;border:2px solid var(--y);max-height:88%;overflow:auto}
+.menu .big{min-height:64px}
+.menu .ttl{color:var(--y);font-size:18px;word-break:break-word}
+.hidden{display:none!important}
+.leaflet-container{font-family:inherit}
+</style>
+</head>
+<body>
+
+<section id="home" class="screen active">
+  <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%23000'/%3E%3Ccircle cx='256' cy='290' r='170' fill='%23C6FF00'/%3E%3Cpath d='M110 230Q256 60 402 230Z' fill='%23FF2DAA'/%3E%3Crect x='96' y='222' width='320' height='28' rx='14' fill='%23FF2DAA'/%3E%3Ccircle cx='200' cy='300' r='24' fill='%23000'/%3E%3Cpath d='M290 302Q326 276 362 302' stroke='%23000' stroke-width='16' fill='none' stroke-linecap='round'/%3E%3Cpath d='M180 378Q256 440 332 378' stroke='%23000' stroke-width='16' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" class="logo" alt="">
+  <button class="big pink" id="btnScan">Slikaj adrese</button>
+  <button class="big green" id="btnRoute">Nastavi rutu</button>
+  <button class="big blue" id="btnAI">Pomoćnik</button>
+  <button class="small" id="btnSettings">Postavke</button>
+</section>
+
+<section id="scan" class="screen">
+  <button class="back" data-back>Nazad</button>
+  <label class="big pink" style="cursor:pointer">Uslikaj papir ili paket
+    <input type="file" id="photo" accept="image/*" capture="environment" multiple hidden>
+  </label>
+  <div id="ocrStatus"></div>
+  <textarea id="manual" placeholder="Ili upiši adrese, jedna po redu"></textarea>
+  <button class="big yellow" id="btnAdd">Dodaj adrese</button>
+  <div class="hint">Dodirni adresu za ispravku. Drži prst na adresi za: do 12, redovna, pokupiti.</div>
+  <ul id="list"></ul>
+  <button class="big green" id="btnBuild">Napravi rutu</button>
+</section>
+
+<section id="drive" class="screen">
+  <div id="map"></div>
+  <button id="exitDrive" class="exit">Nazad</button>
+  <button id="done" class="done" aria-label="Završeno">:)</button>
+  <div id="banner"></div>
+  <div id="status">0 ostalo</div>
+  <button id="micBtn" class="mic">Pitaj</button>
+</section>
+
+<section id="assistant" class="screen">
+  <button class="back" data-back>Nazad</button>
+  <div id="chat"></div>
+  <div class="row">
+    <input id="chatIn" placeholder="Pitaj bilo šta">
+    <button class="big green" id="chatSend">Pošalji</button>
+  </div>
+  <button class="big pink" id="chatMic">Govori</button>
+</section>
+
+<section id="settings" class="screen">
+  <button class="back" data-back>Nazad</button>
+  <label>Jezik
+    <select id="lang">
+      <option value="bs">Bosanski</option><option value="hr">Hrvatski</option>
+      <option value="en">English</option><option value="de">Deutsch</option>
+      <option value="ro">Română</option><option value="tr">Türkçe</option>
+      <option value="ar">العربية</option><option value="it">Italiano</option>
+      <option value="fr">Français</option><option value="es">Español</option>
+      <option value="pl">Polski</option><option value="hu">Magyar</option>
+    </select>
+  </label>
+  <label>Adresa lagera<input id="depot" placeholder="Ulica 1, Grad"></label>
+  <label>Država za pretragu adresa (npr. at, de, ba, hr)<input id="country" placeholder="at"></label>
+  <label>Anthropic API ključ (za pomoćnika)<input id="apiKey" type="password"></label>
+  <button class="big green" id="saveSet">Sačuvaj</button>
+  <button class="small" id="clearAll">Obriši sve adrese</button>
+</section>
+
+<div id="menu" class="menu hidden">
+  <div class="ttl" id="menuTtl"></div>
+  <button data-cat="red" class="big red">Do 12</button>
+  <button data-cat="blue" class="big blue">Redovna</button>
+  <button data-cat="green" class="big green">Pokupiti</button>
+  <button data-cat="edit" class="big yellow">Ispravi adresu</button>
+  <button data-cat="del" class="big gray">Obriši</button>
+  <button data-cat="close" class="big gray">Zatvori</button>
+</div>
+
+<div id="edit" class="menu hidden">
+  <div class="ttl">Ispravi adresu</div>
+  <input id="editIn">
+  <button class="big green" id="editOk">Sačuvaj</button>
+  <button class="big gray" id="editNo">Odustani</button>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const S = {
+  stops: store.get('stops', []),
+  set: Object.assign({ lang: 'bs', depot: '', apiKey: '', country: '' }, store.get('set', {})),
+  depotGeo: null, legs: null
+};
+const save = () => { store.set('stops', S.stops); store.set('set', S.set); };
+
+let map = null, layer = null, meMarker = null, me = null, plan = [], routeLine = null, altLine = null;
+let arrivedSince = 0, arrivedId = null, slowSince = 0, pendingAlt = null, freeUntil = 0, wake = null, gpsOn = false, warned = false;
+const COL = { red: '#FF3B30', blue: '#00B7FF', green: '#00FF85' };
+const ORDER = ['red', 'blue', 'green'];
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach(e => e.classList.toggle('active', e.id === id));
+  if (id === 'drive' && map) setTimeout(() => map.invalidateSize(), 150);
+}
+document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => show('home'));
+$('#btnScan').onclick = () => { show('scan'); renderList(); };
+$('#btnRoute').onclick = () => startDrive();
+$('#btnAI').onclick = () => show('assistant');
+$('#btnSettings').onclick = () => { fillSettings(); show('settings'); };
+$('#btnBuild').onclick = () => startDrive();
+$('#exitDrive').onclick = () => { show('home'); };
+
+function fillSettings() {
+  $('#lang').value = S.set.lang; $('#depot').value = S.set.depot;
+  $('#apiKey').value = S.set.apiKey; $('#country').value = S.set.country;
+}
+$('#saveSet').onclick = () => {
+  Object.assign(S.set, { lang: $('#lang').value, depot: $('#depot').value.trim(),
+    apiKey: $('#apiKey').value.trim(), country: $('#country').value.trim().toLowerCase() });
+  S.depotGeo = null; save(); show('home');
+};
+let clearTimer = null;
+$('#clearAll').onclick = () => {
+  const b = $('#clearAll');
+  if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; S.stops = []; save(); renderList(); b.textContent = 'Obriši sve adrese'; return; }
+  b.textContent = 'Dodirni ponovo za brisanje';
+  clearTimer = setTimeout(() => { clearTimer = null; b.textContent = 'Obriši sve adrese'; }, 3500);
+};
+
+// ---------- geokodiranje i provjera ----------
+async function geocode(q) {
+  const cc = S.set.country ? '&countrycodes=' + encodeURIComponent(S.set.country) : '';
+  const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1' + cc + '&q=' + encodeURIComponent(q);
+  const r = await fetch(url, { headers: { 'Accept-Language': S.set.lang } });
+  const j = await r.json();
+  if (!j[0]) return null;
+  const a = j[0].address || {};
+  return { lat: +j[0].lat, lon: +j[0].lon, name: j[0].display_name, hasNumber: !!a.house_number };
+}
+function hav(a, b) {
+  const t = x => x * Math.PI / 180, R = 6371;
+  const dLa = t(b.lat - a.lat), dLo = t(b.lon - a.lon);
+  const h = Math.sin(dLa / 2) ** 2 + Math.cos(t(a.lat)) * Math.cos(t(b.lat)) * Math.sin(dLo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+async function geoStop(st) {
+  try {
+    const g = await geocode(st.text);
+    if (!g) { st.warn = 'Adresa nije nađena'; st.lat = null; st.lon = null; }
+    else { Object.assign(st, { lat: g.lat, lon: g.lon, found: g.name, warn: g.hasNumber ? '' : 'Nema kućnog broja' }); }
+  } catch (e) { st.warn = 'Nema mreže'; }
+  await sleep(1100);
+}
+async function addAddresses(lines) {
+  for (const raw of lines) {
+    const text = raw.trim();
+    if (text.length < 4) continue;
+    if (S.stops.some(s => s.text.toLowerCase() === text.toLowerCase())) continue;
+    const st = { id: Date.now() + Math.random(), text, cat: 'blue', done: false, lat: null, lon: null, warn: 'Provjeravam...', far: '' };
+    S.stops.push(st); renderList();
+    await geoStop(st); save(); renderList();
+  }
+  checkOutliers();
+}
+function checkOutliers() {
+  const ok = S.stops.filter(s => s.lat != null && !s.done);
+  S.stops.forEach(s => s.far = '');
+  if (ok.length >= 3) {
+    const med = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+    const c = { lat: med(ok.map(s => s.lat)), lon: med(ok.map(s => s.lon)) };
+    const d = ok.map(s => hav(c, s)), m = med(d);
+    ok.forEach((s, i) => { if (d[i] > Math.max(10, m * 4)) s.far = 'Daleko od ostalih (' + d[i].toFixed(0) + ' km). Provjeri.'; });
+  }
+  save(); renderList();
+}
+
+// ---------- slika i OCR ----------
+const OCR = { bs: 'hrv', hr: 'hrv', en: 'eng', de: 'deu', ro: 'ron', tr: 'tur', ar: 'ara', it: 'ita', fr: 'fra', es: 'spa', pl: 'pol', hu: 'hun' };
+$('#photo').onchange = async e => {
+  for (const f of [...e.target.files]) {
+    $('#ocrStatus').textContent = 'Čitam sliku...';
+    try {
+      const r = await Tesseract.recognize(f, (OCR[S.set.lang] || 'eng') + '+eng');
+      const lines = r.data.text.split('\n').map(x => x.trim()).filter(x => /\d/.test(x) && x.length > 5);
+      $('#manual').value += (($('#manual').value ? '\n' : '') + lines.join('\n'));
+      $('#ocrStatus').textContent = 'Pronađeno redova: ' + lines.length + '. Provjeri tekst ispod i pritisni Dodaj adrese.';
+    } catch (err) { $('#ocrStatus').textContent = 'Slika nije pročitana. Probaj ponovo ili upiši ručno.'; }
+  }
+  e.target.value = '';
+};
+$('#btnAdd').onclick = () => { const l = $('#manual').value.split('\n'); $('#manual').value = ''; addAddresses(l); };
+
+// ---------- lista, dugi pritisak, meni ----------
+function attachLong(el, fn) {
+  let t = null, fired = false;
+  el.addEventListener('touchstart', () => { fired = false; t = setTimeout(() => { fired = true; fn(); }, 550); }, { passive: true });
+  ['touchend', 'touchmove', 'touchcancel'].forEach(ev => el.addEventListener(ev, () => clearTimeout(t), { passive: true }));
+  el.addEventListener('contextmenu', e => { e.preventDefault(); fn(); });
+  el.addEventListener('click', e => { if (fired) { e.stopImmediatePropagation(); fired = false; } }, true);
+}
+function renderList() {
+  const ul = $('#list'); ul.innerHTML = '';
+  S.stops.forEach(s => {
+    const li = document.createElement('li');
+    li.className = s.cat + ((s.warn || s.far) ? ' warn' : '') + (s.done ? ' fin' : '');
+    li.textContent = s.text + (s.warn ? ' - ' + s.warn : '') + (s.far ? ' - ' + s.far : '');
+    li.onclick = () => openEdit(s);
+    attachLong(li, () => openMenu(s));
+    ul.appendChild(li);
+  });
+}
+let menuStop = null;
+function openMenu(s) { menuStop = s; $('#menuTtl').textContent = s.text; $('#menu').classList.remove('hidden'); }
+function openEdit(s) { menuStop = s; $('#editIn').value = s.text; $('#menu').classList.add('hidden'); $('#edit').classList.remove('hidden'); }
+$('#editNo').onclick = () => $('#edit').classList.add('hidden');
+$('#editOk').onclick = async () => {
+  const n = $('#editIn').value.trim(); $('#edit').classList.add('hidden');
+  if (n && menuStop && n !== menuStop.text) { menuStop.text = n; menuStop.warn = 'Provjeravam...'; renderList(); await geoStop(menuStop); save(); checkOutliers(); if ($('#drive').classList.contains('active')) refreshDrive(false); }
+};
+$('#menu').onclick = e => {
+  const c = e.target.dataset.cat; if (!c || !menuStop) return;
+  if (c === 'edit') { openEdit(menuStop); return; }
+  if (c === 'del') S.stops = S.stops.filter(x => x !== menuStop);
+  else if (c !== 'close') menuStop.cat = c;
+  $('#menu').classList.add('hidden'); save(); renderList();
+  if ($('#drive').classList.contains('active')) refreshDrive(false);
+};
+
+// ---------- glas ----------
+const VL = { bs: 'hr-HR', hr: 'hr-HR', en: 'en-US', de: 'de-DE', ro: 'ro-RO', tr: 'tr-TR', ar: 'ar-SA', it: 'it-IT', fr: 'fr-FR', es: 'es-ES', pl: 'pl-PL', hu: 'hu-HU' };
+function speak(text, cb, lang) {
+  if (!('speechSynthesis' in window)) { if (cb) cb(); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = VL[lang || S.set.lang] || 'hr-HR';
+  u.onend = () => { if (cb) cb(); };
+  u.onerror = () => { if (cb) cb(); };
+  speechSynthesis.speak(u);
+}
+function listenOnce(cb, lang) {
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!R) { banner('Prepoznavanje govora nije podržano u ovom pregledniku.'); return; }
+  const r = new R();
+  r.lang = VL[lang || S.set.lang] || 'hr-HR'; r.interimResults = false;
+  r.onresult = e => cb(e.results[0][0].transcript);
+  r.onerror = () => banner('Nisam čuo. Pokušaj ponovo.');
+  r.start();
+}
+
+// ---------- ruta i vožnja ----------
+function banner(text, ms) {
+  const b = $('#banner'); b.textContent = text; b.style.display = 'block';
+  clearTimeout(banner.t); banner.t = setTimeout(() => { b.style.display = 'none'; }, ms || 12000);
+}
+async function getDepot() {
+  if (S.depotGeo) return S.depotGeo;
+  if (S.set.depot) {
+    try { const g = await geocode(S.set.depot); if (g) S.depotGeo = { lat: g.lat, lon: g.lon }; } catch (e) {}
+  }
+  return S.depotGeo;
+}
+function nearestOrder(list, from) {
+  const left = list.filter(s => s.lat != null), out = []; let cur = from;
+  while (left.length) {
+    let bi = 0, bd = 1e9;
+    left.forEach((s, i) => { const d = hav(cur, s); if (d < bd) { bd = d; bi = i; } });
+    const n = left.splice(bi, 1)[0]; out.push(n); cur = n;
+  }
+  return out;
+}
+// prvo crvene (do 12), zatim plave, zatim zelene; unutar grupe uvijek najbliža sljedeća
+function buildPlan(from) {
+  let cur = from, res = [];
+  ORDER.forEach(c => {
+    const part = nearestOrder(S.stops.filter(s => !s.done && s.cat === c), cur);
+    if (part.length) cur = part[part.length - 1];
+    res = res.concat(part);
+  });
+  return res;
+}
+async function osrm(points, alt) {
+  const c = points.map(p => p.lon + ',' + p.lat).join(';');
+  const url = 'https://router.project-osrm.org/route/v1/driving/' + c + '?overview=full&geometries=geojson&alternatives=' + (alt ? 'true' : 'false');
+  try { const j = await (await fetch(url)).json(); return j.code === 'Ok' ? j.routes : null; } catch (e) { return null; }
+}
+
+async function startDrive() {
+  if (!S.stops.some(s => !s.done && s.lat != null)) { alert('Nema adresa sa lokacijom. Prvo slikaj ili upiši adrese.'); return; }
+  show('drive'); $('#done').style.display = 'none';
+  if (!map) {
+    map = L.map('map', { zoomControl: false }).setView([48.2, 16.37], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+    layer = L.layerGroup().addTo(map);
+    map.on('dragstart', () => { freeUntil = Date.now() + 15000; });
+  }
+  setTimeout(() => map.invalidateSize(), 150);
+  try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
+  startGPS();
+  await refreshDrive(true);
+}
+function startGPS() {
+  if (gpsOn) return; gpsOn = true;
+  navigator.geolocation.watchPosition(p => {
+    me = { lat: p.coords.latitude, lon: p.coords.longitude, speed: p.coords.speed || 0 };
+    if (!meMarker) meMarker = L.circleMarker([me.lat, me.lon], { radius: 9, color: '#fff', fillColor: '#C6FF00', fillOpacity: 1 }).addTo(map);
+    else meMarker.setLatLng([me.lat, me.lon]);
+    if (Date.now() > freeUntil && $('#drive').classList.contains('active')) map.panTo([me.lat, me.lon]);
+    onMove();
+  }, () => banner('GPS nije dostupan. Provjeri dozvolu za lokaciju.'), { enableHighAccuracy: true, maximumAge: 2000 });
+}
+
+async function refreshDrive(fit) {
+  const depot = await getDepot();
+  const anyDone = S.stops.some(s => s.done);
+  const first = S.stops.find(s => s.lat != null);
+  const from = (!anyDone && depot) ? depot : (me || depot || first);
+  plan = buildPlan(from);
+  layer.clearLayers();
+  plan.forEach((s, i) => {
+    const sz = i === 0 ? 46 : 34;
+    const html = '<div style="background:' + COL[s.cat] + ';color:#000;font-weight:900;border-radius:50%;width:' + sz + 'px;height:' + sz + 'px;display:flex;align-items:center;justify-content:center;border:3px solid #fff">' + (i + 1) + '</div>';
+    L.marker([s.lat, s.lon], { icon: L.divIcon({ className: '', html, iconSize: [sz, sz] }) })
+      .addTo(layer).on('click', () => openMenu(s)).on('contextmenu', () => openMenu(s));
+  });
+  if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+  if (altLine) { map.removeLayer(altLine); altLine = null; }
+  S.legs = null;
+  if (plan.length) {
+    const rs = await osrm([from].concat(plan).slice(0, 100), false);
+    if (rs) {
+      routeLine = L.geoJSON(rs[0].geometry, { style: { color: '#C6FF00', weight: 7, opacity: 0.9 } }).addTo(map);
+      S.legs = rs[0].legs.map(l => l.duration);
+      if (fit) map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+    } else banner('Ruta se ne može izračunati. Provjeri internet.');
+  }
+  updateStatus();
+}
+function fmt(d) { return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); }
+function updateStatus() {
+  if (!plan.length) { $('#status').textContent = 'Sve gotovo'; return; }
+  let txt = plan.length + ' ostalo';
+  if (S.legs) {
+    let t = 0; S.legs.forEach(l => { t += l + 180; });
+    txt += ' · gotovo oko ' + fmt(new Date(Date.now() + t * 1000));
+    let lastRed = -1; plan.forEach((s, i) => { if (s.cat === 'red') lastRed = i; });
+    if (lastRed >= 0) {
+      let tr = 0; for (let i = 0; i <= lastRed; i++) tr += (S.legs[i] || 0) + 180;
+      const dl = new Date(); dl.setHours(12, 0, 0, 0);
+      const eta = Date.now() + tr * 1000;
+      if (eta > dl.getTime() && Date.now() < dl.getTime() && !warned) {
+        warned = true;
+        const m = 'Pažnja, adrese do 12 sati se mogu završiti tek oko ' + fmt(new Date(eta)) + '.';
+        banner(m); speak(m);
+      }
+    }
+  }
+  $('#status').textContent = txt;
+}
+
+// ---------- dolazak, potvrda, zastoj ----------
+function showDone(on) { $('#done').style.display = on ? 'block' : 'none'; }
+function onMove() {
+  const nx = plan[0]; if (!nx || !me) return;
+  const d = hav(me, nx) * 1000;
+  if (d < 60 && me.speed < 2) {
+    if (!arrivedSince) arrivedSince = Date.now();
+    if (Date.now() - arrivedSince > 6000) {
+      showDone(true);
+      if (arrivedId !== nx.id) { arrivedId = nx.id; if (navigator.vibrate) navigator.vibrate(200); speak('Stigli smo. Potvrdi kad završiš.'); }
+    }
+  } else { arrivedSince = 0; if (d > 150) showDone(false); }
+  if (d > 300 && me.speed < 1.5) {
+    if (!slowSince) slowSince = Date.now();
+    if (Date.now() - slowSince > 90000 && !pendingAlt) { slowSince = Date.now(); suggestAlt('Stojimo već duže.'); }
+  } else slowSince = 0;
+}
+$('#done').onclick = async () => {
+  const s = plan[0]; if (!s) return;
+  s.done = true; save(); showDone(false); arrivedSince = 0; pendingAlt = null;
+  await refreshDrive(false);
+  if (plan[0]) speak('Sljedeća adresa: ' + plan[0].text); else speak('Sve adrese su gotove. Svaka čast!');
+};
+$('#status').onclick = () => { if (plan[0]) showDone(true); }; // ručna potvrda ako GPS ne prepozna dolazak
+
+async function suggestAlt(reason) {
+  if (!me || !plan[0]) { speak('Nemam GPS poziciju.'); return; }
+  const rs = await osrm([me, plan[0]], true);
+  if (!rs || rs.length < 2) { speak('Nemam bolju alternativu.'); return; }
+  pendingAlt = rs[1];
+  const a = Math.round(rs[0].duration / 60), b = Math.round(pendingAlt.duration / 60);
+  const msg = reason + ' Mogu ići drugim putem, oko ' + b + ' minuta, a trenutni put je oko ' + a + '. Da promijenim rutu?';
+  banner(msg, 20000);
+  speak(msg, () => listenOnce(ans => {
+    if (/^(da|može|moze|ok|yes|ja|evet|dobro)/i.test(ans.trim())) {
+      if (routeLine) map.removeLayer(routeLine);
+      altLine = L.geoJSON(pendingAlt.geometry, { style: { color: '#FF2DAA', weight: 7 } }).addTo(map);
+      speak('Dobro, idemo drugim putem.');
+    } else speak('U redu, ostajemo na istom putu.');
+    pendingAlt = null;
+  }));
+}
+
+// ---------- AI pomoćnik ----------
+const history = [];
+function addMsg(t, mine) {
+  const d = document.createElement('div');
+  d.className = 'msg' + (mine ? ' me' : ''); d.textContent = t;
+  $('#chat').appendChild(d); $('#chat').scrollTop = 1e9;
+}
+async function askAI(q) {
+  addMsg(q, true);
+  const driving = $('#drive').classList.contains('active');
+  if (/gužv|guzv|traffic|stau|trafic|trafik|kolona/i.test(q)) { if (driving) return suggestAlt('Javio si gužvu.'); }
+  if (!S.set.apiKey) { addMsg('Upiši Anthropic API ključ u postavkama.'); return; }
+  history.push({ role: 'user', content: q });
+  const sys = 'Ti si glasovni pomoćnik dostavljaču paketa. Odgovaraj vrlo kratko na jeziku s kodom ' + S.set.lang + '. ' +
+    'Kad dostavljač treba nešto reći strancu, napiši svoje objašnjenje, pa oznaku sa kodom jezika i samo tu rečenicu, npr. [[de]] In welchem Stock wohnen Sie? ' +
+    'Preostale adrese: ' + plan.slice(0, 10).map((s, i) => (i + 1) + ' ' + s.text + ' (' + s.cat + ')').join('; ');
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': S.set.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 400, system: sys, messages: history.slice(-12) })
+    });
+    const j = await r.json();
+    const a = j.content && j.content[0] ? j.content[0].text : 'Greška: ' + (j.error ? j.error.message : 'nepoznata');
+    history.push({ role: 'assistant', content: a });
+    addMsg(a);
+    const m = a.match(/\[\[(\w\w)\]\]\s*([\s\S]+)/);
+    if (driving) banner(a.replace(/\[\[\w\w\]\]/, ''), 15000);
+    if (m) { const own = a.split('[[')[0].trim(); const say = () => speak(m[2], null, m[1]); own ? speak(own, say) : say(); }
+    else speak(a);
+  } catch (e) { addMsg('Nema veze sa internetom.'); }
+}
+$('#chatSend').onclick = () => { const v = $('#chatIn').value.trim(); if (v) { $('#chatIn').value = ''; askAI(v); } };
+$('#chatIn').onkeydown = e => { if (e.key === 'Enter') $('#chatSend').click(); };
+$('#chatMic').onclick = () => listenOnce(askAI);
+$('#micBtn').onclick = () => listenOnce(askAI);
+
+renderList();
+</script>
+</body>
+</html>
